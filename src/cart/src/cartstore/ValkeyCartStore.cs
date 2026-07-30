@@ -27,17 +27,19 @@ public class ValkeyCartStore : ICartStore
 
     private static readonly ActivitySource CartActivitySource = new("OpenTelemetry.Demo.Cart");
     private static readonly Meter CartMeter = new Meter("OpenTelemetry.Demo.Cart");
-    private static readonly Histogram<long> addItemHistogram = CartMeter.CreateHistogram<long>(
+    private static readonly Histogram<double> addItemHistogram = CartMeter.CreateHistogram(
         "app.cart.add_item.latency",
-        advice: new InstrumentAdvice<long>
+        unit: "s",
+        advice: new InstrumentAdvice<double>
         {
-            HistogramBucketBoundaries = [ 500000, 600000, 700000, 800000, 900000, 1000000, 1100000 ]
+            HistogramBucketBoundaries = [ 0.005, 0.01, 0.025, 0.05, 0.075, 0.1, 0.25, 0.5, 0.75, 1, 2.5, 5, 7.5, 10 ]
         });
-    private static readonly Histogram<long> getCartHistogram = CartMeter.CreateHistogram<long>(
+    private static readonly Histogram<double> getCartHistogram = CartMeter.CreateHistogram(
         "app.cart.get_cart.latency",
-        advice: new InstrumentAdvice<long>
+        unit: "s",
+        advice: new InstrumentAdvice<double>
         {
-            HistogramBucketBoundaries = [ 300000, 400000, 500000, 600000, 700000, 800000, 900000 ]
+            HistogramBucketBoundaries = [ 0.005, 0.01, 0.025, 0.05, 0.075, 0.1, 0.25, 0.5, 0.75, 1, 2.5, 5, 7.5, 10 ]
         });
     private readonly ConfigurationOptions _redisConnectionOptions;
 
@@ -84,7 +86,11 @@ public class ValkeyCartStore : ICartStore
                 return;
             }
 
-            _logger.LogDebug("Connecting to Redis: {_connectionString}", _connectionString);
+            if (_logger.IsEnabled(LogLevel.Debug))
+            {
+                _logger.LogDebug("Connecting to Redis: {connectionString}", _connectionString);
+            }
+
             _redis = ConnectionMultiplexer.Connect(_redisConnectionOptions);
 
             if (_redis == null || !_redis.IsConnected)
@@ -101,7 +107,11 @@ public class ValkeyCartStore : ICartStore
             _logger.LogDebug("Performing small test");
             cache.StringSet("cart", "OK" );
             object res = cache.StringGet("cart");
-            _logger.LogDebug("Small test result: {res}", res);
+
+            if (_logger.IsEnabled(LogLevel.Debug))
+            {
+                _logger.LogDebug("Small test result: {result}", res);
+            }
 
             _redis.InternalError += (_, e) => { Console.WriteLine(e.Exception); };
             _redis.ConnectionRestored += (_, _) =>
@@ -122,7 +132,11 @@ public class ValkeyCartStore : ICartStore
     public async Task AddItemAsync(string userId, string productId, int quantity)
     {
         var stopwatch = Stopwatch.StartNew();
-        _logger.LogInformation("AddItemAsync called with userId={userId}, productId={productId}, quantity={quantity}", userId, productId, quantity);
+
+        if (_logger.IsEnabled(LogLevel.Information))
+        {
+            _logger.LogInformation("AddItemAsync called with userId={userId}, productId={productId}, quantity={quantity}", userId, productId, quantity);
+        }
 
         try
         {
@@ -165,14 +179,16 @@ public class ValkeyCartStore : ICartStore
         }
         finally
         {
-            addItemHistogram.Record(stopwatch.ElapsedTicks);
+            addItemHistogram.Record(stopwatch.Elapsed.TotalSeconds);
         }
     }
 
     public async Task EmptyCartAsync(string userId)
     {
-        _logger.LogInformation("EmptyCartAsync called with userId={userId}", userId);
-
+        if (_logger.IsEnabled(LogLevel.Information))
+        {
+            _logger.LogInformation("EmptyCartAsync called with userId={userId}", userId);
+        }
         try
         {
             EnsureRedisConnected();
@@ -191,7 +207,11 @@ public class ValkeyCartStore : ICartStore
     public async Task<Oteldemo.Cart> GetCartAsync(string userId)
     {
         var stopwatch = Stopwatch.StartNew();
-        _logger.LogInformation("GetCartAsync called with userId={userId}", userId);
+
+        if (_logger.IsEnabled(LogLevel.Information))
+        {
+            _logger.LogInformation("GetCartAsync called with userId={userId}", userId);
+        }
 
         try
         {
@@ -216,7 +236,7 @@ public class ValkeyCartStore : ICartStore
         }
         finally
         {
-            getCartHistogram.Record(stopwatch.ElapsedTicks);
+            getCartHistogram.Record(stopwatch.Elapsed.TotalSeconds);
         }
     }
 
